@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GR経理 - 消込管理システム</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Noto Sans JP', sans-serif; background: #f0f2f5; color: #2d3436; }
+
+  /* ─── ナビ ─── */
+  .nav { background: #1F4E79; color: #fff; padding: 12px 24px; display: flex; align-items: center; gap: 24px; position: sticky; top: 0; z-index: 100; }
+  .nav-title { font-size: 16px; font-weight: 700; }
+  .nav-tabs { display: flex; gap: 4px; }
+  .nav-tab { background: rgba(255,255,255,0.1); color: #fff; border: none; padding: 8px 20px; border-radius: 6px 6px 0 0; cursor: pointer; font-size: 13px; font-family: inherit; }
+  .nav-tab.active { background: #fff; color: #1F4E79; font-weight: 700; }
+
+  /* ─── メイン ─── */
+  .main { max-width: 1280px; margin: 0 auto; padding: 20px; }
+
+  /* ─── フィルタバー ─── */
+  .filter-bar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+  .filter-bar select, .filter-bar input { padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; font-family: inherit; }
+  .filter-bar select { min-width: 120px; }
+
+  /* ─── サマリー ─── */
+  .summary-cards { display: flex; gap: 16px; margin-bottom: 20px; }
+  .summary-card { background: #fff; border-radius: 10px; padding: 16px 24px; flex: 1; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+  .summary-card .label { font-size: 12px; color: #636e72; margin-bottom: 4px; }
+  .summary-card .value { font-size: 24px; font-weight: 700; }
+  .summary-card .value.red { color: #d63031; }
+  .summary-card .value.green { color: #00b894; }
+  .summary-card .value.blue { color: #0984e3; }
+
+  /* ─── テーブル ─── */
+  .table-wrap { background: #fff; border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #1F4E79; color: #fff; padding: 10px 12px; text-align: left; white-space: nowrap; position: sticky; top: 0; }
+  th.carry-1 { background: #92D050; }
+  th.carry-2 { background: #548235; }
+  th.carry-3 { background: #C00000; }
+  td { padding: 8px 12px; border-bottom: 1px solid #eee; white-space: nowrap; }
+  tr:hover { background: #f8f9fa; }
+  tr.cleared { background: #f5f5f5; }
+  tr.cleared td { color: #999; text-decoration: line-through; }
+  tr.delayed-red { background: #fff5f5; }
+  tr.delayed-green { background: #f0fff4; }
+
+  /* ─── バッジ ─── */
+  .badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+  .badge-done { background: #7F7F7F; color: #fff; }
+  .badge-pending { background: #e17055; color: #fff; }
+  .badge-partial { background: #fdcb6e; color: #2d3436; }
+
+  /* ─── 金額 ─── */
+  .amount { text-align: right; font-variant-numeric: tabular-nums; }
+  .amount.zero { color: #ccc; }
+  .carry-cell { font-weight: 700; }
+  .carry-cell.has-value { background: rgba(255,0,0,0.06); }
+
+  /* ─── インライン編集 ─── */
+  td.editable { cursor: pointer; position: relative; }
+  td.editable:hover { background: #eef5ff !important; }
+  td.editing { padding: 2px 4px; }
+  td.editing input, td.editing select {
+    width: 100%; padding: 6px 8px; border: 2px solid #0984e3; border-radius: 4px;
+    font-size: 13px; font-family: inherit; outline: none; background: #fff;
+  }
+  td.editing input.amount-input { text-align: right; }
+  .save-indicator { position: fixed; top: 60px; right: 20px; background: #00b894; color: #fff; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 700; opacity: 0; transition: opacity 0.3s; z-index: 200; }
+  .save-indicator.show { opacity: 1; }
+
+  /* ─── ボタン ─── */
+  .btn { padding: 8px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-family: inherit; font-weight: 700; }
+  .btn-primary { background: #0984e3; color: #fff; }
+  .btn-success { background: #00b894; color: #fff; }
+  .btn-danger { background: #d63031; color: #fff; }
+  .btn-ghost { background: transparent; color: #636e72; border: 1px solid #ddd; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .action-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .action-bar .selected-count { font-size: 13px; color: #636e72; }
+
+  /* ─── チェックボックス ─── */
+  input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: #0984e3; }
+
+  /* ─── 消込ダイアログ ─── */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 200; align-items: center; justify-content: center; }
+  .modal-overlay.show { display: flex; }
+  .modal { background: #fff; border-radius: 12px; padding: 32px; max-width: 480px; width: 90%; }
+  .modal h3 { margin-bottom: 16px; font-size: 18px; }
+  .modal-options { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+  .modal-option { display: flex; align-items: center; gap: 10px; padding: 12px; border: 2px solid #eee; border-radius: 8px; cursor: pointer; }
+  .modal-option:hover { border-color: #0984e3; background: #f8fbff; }
+  .modal-option.selected { border-color: #0984e3; background: #eef5ff; }
+  .modal-option input[type="radio"] { accent-color: #0984e3; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+  /* ─── タブコンテンツ ─── */
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* ─── 集計テーブル ─── */
+  .summary-table th { background: #ED7D31; }
+  .summary-table td.facility-name { font-weight: 700; background: #f8f9fa; }
+  .summary-table td:nth-child(even) { background: #FDF2E9; }
+
+  .page-section { display: none; }
+  .page-section.active { display: block; }
+
+  /* ─── 月タブ ─── */
+  .month-tab { padding: 8px 20px; border: 2px solid #ddd; border-radius: 8px; background: #fff; cursor: pointer; font-size: 14px; font-family: inherit; font-weight: 500; transition: all 0.15s; }
+  .month-tab:hover { border-color: #0984e3; background: #f0f7ff; }
+  .month-tab.active { background: #0984e3; color: #fff; border-color: #0984e3; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <div class="nav-title">GR経理</div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" data-page="invoices">請求一覧・消込</button>
+    <button class="nav-tab" data-page="bank">通帳照合・自動消込</button>
+    <button class="nav-tab" data-page="summary">経費集計</button>
+  </div>
+</div>
+
+<div class="main">
+  <!-- ========== 請求一覧ページ ========== -->
+  <div class="page-section active" id="page-invoices">
+    <div class="summary-cards" id="summary-cards"></div>
+
+    <!-- 月タブ（大きく目立つ） -->
+    <div class="month-tabs" id="month-tabs" style="display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap;"></div>
+
+    <div class="filter-bar">
+      <select id="filter-status">
+        <option value="">全ステータス</option>
+        <option value="未">未消込</option>
+        <option value="済">消込済</option>
+        <option value="一部済">一部消込</option>
+      </select>
+      <select id="filter-facility"></select>
+      <select id="filter-month" style="display:none;"></select>
+      <input type="text" id="filter-search" placeholder="業者名で検索...">
+    </div>
+
+    <div class="action-bar">
+      <button class="btn btn-primary" id="btn-clear" disabled>消込する</button>
+      <button class="btn btn-ghost" id="btn-undo" disabled>消込取消</button>
+      <button class="btn btn-success" id="btn-add">＋ 新規追加</button>
+      <span class="selected-count" id="selected-count"></span>
+    </div>
+    <div class="save-indicator" id="save-indicator">保存しました</div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="check-all"></th>
+            <th>状態</th>
+            <th>概要（業者名）</th>
+            <th>勘定科目</th>
+            <th>支払方法</th>
+            <th>期日</th>
+            <th>請求先</th>
+            <th>取引日</th>
+            <th>金額（込）</th>
+            <th class="carry-1">前月繰越</th>
+            <th class="carry-2">前々繰越</th>
+            <th class="carry-3">前々々月</th>
+            <th>備考</th>
+          </tr>
+        </thead>
+        <tbody id="invoice-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ========== 通帳照合ページ ========== -->
+  <div class="page-section" id="page-bank">
+    <h2 style="margin-bottom:16px;">通帳アップロード・自動消込</h2>
+
+    <!-- アップロードエリア -->
+    <div id="upload-area" style="border:3px dashed #ccc;border-radius:12px;padding:40px;text-align:center;margin-bottom:24px;background:#fafafa;cursor:pointer;transition:all 0.2s;">
+      <div style="font-size:36px;margin-bottom:8px;">📂</div>
+      <div style="font-size:15px;font-weight:700;margin-bottom:4px;">親通帳Excelをドラッグ＆ドロップ</div>
+      <div style="font-size:13px;color:#636e72;">または<label for="file-input" style="color:#0984e3;cursor:pointer;text-decoration:underline;">ファイルを選択</label></div>
+      <input type="file" id="file-input" accept=".xlsx,.xls" style="display:none;">
+    </div>
+    <div id="upload-status" style="margin-bottom:16px;"></div>
+
+    <!-- マッチング結果 -->
+    <div id="match-area" style="display:none;">
+      <div style="display:flex;gap:12px;align-items:center;margin-bottom:16px;">
+        <button class="btn btn-primary" id="btn-run-match">自動マッチング実行</button>
+        <span id="match-status" style="font-size:13px;color:#636e72;"></span>
+      </div>
+
+      <div id="match-results" style="display:none;">
+        <h3 style="margin-bottom:12px;">マッチング結果</h3>
+        <div class="summary-cards" id="match-summary" style="margin-bottom:16px;"></div>
+
+        <div class="table-wrap" style="margin-bottom:16px;">
+          <table>
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="match-check-all" checked></th>
+                <th>確度</th>
+                <th>通帳：日付</th>
+                <th>通帳：摘要</th>
+                <th>通帳：出金額</th>
+                <th>→</th>
+                <th>請求：業者名</th>
+                <th>請求：勘定科目</th>
+                <th>請求：請求先</th>
+                <th>消込対象</th>
+              </tr>
+            </thead>
+            <tbody id="match-body"></tbody>
+          </table>
+        </div>
+
+        <button class="btn btn-success" id="btn-confirm-match" style="font-size:15px;padding:12px 32px;">選択した項目を一括消込</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 経費集計ページ ========== -->
+  <div class="page-section" id="page-summary">
+    <h2 style="margin-bottom:16px;">施設別 経費集計</h2>
+    <div class="table-wrap">
+      <table class="summary-table">
+        <thead id="summary-head"></thead>
+        <tbody id="summary-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 消込ダイアログ -->
+<div class="modal-overlay" id="clear-modal">
+  <div class="modal">
+    <h3>消込の範囲を選択</h3>
+    <div class="modal-options">
+      <label class="modal-option selected">
+        <input type="radio" name="clear_type" value="all" checked>
+        <div><strong>全額消込</strong><br><span style="font-size:12px;color:#636e72;">当月分＋繰越分すべてを消込</span></div>
+      </label>
+      <label class="modal-option">
+        <input type="radio" name="clear_type" value="amount">
+        <div><strong>当月分のみ</strong><br><span style="font-size:12px;color:#636e72;">当月の金額だけ消込</span></div>
+      </label>
+      <label class="modal-option">
+        <input type="radio" name="clear_type" value="carry_1">
+        <div><strong>前月繰越のみ</strong><br><span style="font-size:12px;color:#636e72;">前月繰越分だけ消込</span></div>
+      </label>
+      <label class="modal-option">
+        <input type="radio" name="clear_type" value="carry_2">
+        <div><strong>前々繰越のみ</strong></div>
+      </label>
+      <label class="modal-option">
+        <input type="radio" name="clear_type" value="carry_3">
+        <div><strong>前々々月のみ</strong></div>
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="modal-cancel">キャンセル</button>
+      <button class="btn btn-primary" id="modal-confirm">消込実行</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ─── State ───
+  let invoices = [];
+  let selected = new Set();
+
+  // ─── API ───
+  async function fetchInvoices() {
+    const params = new URLSearchParams();
+    const status = document.getElementById('filter-status').value;
+    const facility = document.getElementById('filter-facility').value;
+    const month = document.getElementById('filter-month').value;
+    if (status) params.set('status', status);
+    if (facility) params.set('facility', facility);
+    if (month) params.set('month', month);
+    const res = await fetch('/api/invoices?' + params);
+    invoices = await res.json();
+    renderTable();
+    renderSummaryCards();
+  }
+
+  let currentMonth = '';
+
+  async function loadFilters() {
+    const [facilities, months] = await Promise.all([
+      fetch('/api/facilities').then(r => r.json()),
+      fetch('/api/months').then(r => r.json()),
+    ]);
+    const fSel = document.getElementById('filter-facility');
+    fSel.innerHTML = '<option value="">全施設</option>' + facilities.map(f => `<option value="${f.facility}">${f.facility}</option>`).join('');
+    const mSel = document.getElementById('filter-month');
+    mSel.innerHTML = '<option value="">全月</option>' + months.map(m => `<option value="${m.month}">${m.month}</option>`).join('');
+
+    // 月タブを生成
+    const tabsEl = document.getElementById('month-tabs');
+    tabsEl.innerHTML = `<button class="month-tab active" data-month="">すべて</button>` +
+      months.map(m => `<button class="month-tab" data-month="${m.month}">${m.month}</button>`).join('');
+
+    tabsEl.querySelectorAll('.month-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        tabsEl.querySelectorAll('.month-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        currentMonth = tab.dataset.month;
+        mSel.value = currentMonth;
+        fetchInvoices();
+      });
+    });
+  }
+
+  // ─── 勘定科目の選択肢 ───
+  const CATEGORIES = ['衛生管理費','システム利用料','通信費','水道光熱費','設備費','備品消耗品費','食材費','ゴミ収集費','手数料','広告宣伝費','業務委託費','リース料','修繕費','燃料費','警備費','賃料','租税公課','リネン費','車両運搬料','その他'];
+  const PAY_METHODS = ['振替','振込','コンビニ','クレジット','銀行',''];
+  const STATUSES = ['未','済','一部済'];
+
+  // ─── Render ───
+  function renderTable() {
+    const search = document.getElementById('filter-search').value.toLowerCase();
+    const filtered = search ? invoices.filter(i => i.vendor.toLowerCase().includes(search)) : invoices;
+
+    const tbody = document.getElementById('invoice-body');
+    tbody.innerHTML = filtered.map(inv => {
+      const hasCarry = inv.carry_1 > 0 || inv.carry_2 > 0 || inv.carry_3 > 0;
+      const isLongDelay = inv.carry_2 > 0 || inv.carry_3 > 0;
+      let rowClass = '';
+      if (inv.status === '済') rowClass = 'cleared';
+      else if (isLongDelay) rowClass = 'delayed-red';
+      else if (hasCarry) rowClass = 'delayed-green';
+
+      const checked = selected.has(inv.id) ? 'checked' : '';
+      const disabled = inv.status === '済' ? 'disabled' : '';
+      const id = inv.id;
+
+      return `<tr class="${rowClass}" data-id="${id}">
+        <td><input type="checkbox" data-id="${id}" ${checked} ${disabled}></td>
+        <td class="editable" data-field="status" data-id="${id}" data-type="select">${statusBadge(inv.status)}</td>
+        <td class="editable" data-field="vendor" data-id="${id}" data-type="text">${inv.vendor}</td>
+        <td class="editable" data-field="category" data-id="${id}" data-type="category">${inv.category || ''}</td>
+        <td class="editable" data-field="payment_method" data-id="${id}" data-type="payment">${inv.payment_method || ''}</td>
+        <td class="editable" data-field="due_date" data-id="${id}" data-type="text">${inv.due_date || ''}</td>
+        <td class="editable" data-field="facility" data-id="${id}" data-type="text">${inv.facility || ''}</td>
+        <td class="editable" data-field="transaction_date" data-id="${id}" data-type="text">${inv.transaction_date || ''}</td>
+        <td class="editable amount ${inv.amount === 0 ? 'zero' : ''}" data-field="amount" data-id="${id}" data-type="number">${yen(inv.amount)}</td>
+        <td class="editable amount carry-cell ${inv.carry_1 > 0 ? 'has-value' : ''}" data-field="carry_1" data-id="${id}" data-type="number">${inv.carry_1 > 0 ? yen(inv.carry_1) : ''}</td>
+        <td class="editable amount carry-cell ${inv.carry_2 > 0 ? 'has-value' : ''}" data-field="carry_2" data-id="${id}" data-type="number">${inv.carry_2 > 0 ? yen(inv.carry_2) : ''}</td>
+        <td class="editable amount carry-cell ${inv.carry_3 > 0 ? 'has-value' : ''}" data-field="carry_3" data-id="${id}" data-type="number">${inv.carry_3 > 0 ? yen(inv.carry_3) : ''}</td>
+        <td class="editable" data-field="note" data-id="${id}" data-type="text" style="font-size:12px;color:#636e72;">${inv.note || ''}</td>
+      </tr>`;
+    }).join('');
+
+    updateActionBar();
+  }
+
+  // ─── インライン編集 ───
+  document.getElementById('invoice-body').addEventListener('click', (e) => {
+    const td = e.target.closest('td.editable');
+    if (!td || td.classList.contains('editing')) return;
+
+    const field = td.dataset.field;
+    const id = td.dataset.id;
+    const type = td.dataset.type;
+    const inv = invoices.find(i => i.id === Number(id));
+    if (!inv) return;
+
+    const currentValue = inv[field] ?? '';
+    td.classList.add('editing');
+
+    let input;
+    if (type === 'category') {
+      input = document.createElement('select');
+      input.innerHTML = CATEGORIES.map(c => `<option value="${c}" ${c === currentValue ? 'selected' : ''}>${c}</option>`).join('');
+    } else if (type === 'payment') {
+      input = document.createElement('select');
+      input.innerHTML = PAY_METHODS.map(p => `<option value="${p}" ${p === currentValue ? 'selected' : ''}>${p || '（なし）'}</option>`).join('');
+    } else if (type === 'select') {
+      input = document.createElement('select');
+      input.innerHTML = STATUSES.map(s => `<option value="${s}" ${s === currentValue ? 'selected' : ''}>${s}</option>`).join('');
+    } else if (type === 'number') {
+      input = document.createElement('input');
+      input.type = 'number';
+      input.className = 'amount-input';
+      input.value = currentValue || 0;
+    } else {
+      input = document.createElement('input');
+      input.type = 'text';
+      input.value = currentValue;
+    }
+
+    td.textContent = '';
+    td.appendChild(input);
+    input.focus();
+    if (input.select) input.select();
+
+    async function save() {
+      const newVal = type === 'number' ? Number(input.value) || 0 : input.value;
+      if (newVal === currentValue) {
+        td.classList.remove('editing');
+        renderTable();
+        return;
+      }
+      await fetch(`/api/invoices/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [field]: newVal }),
+      });
+      showSaved();
+      await fetchInvoices();
+    }
+
+    input.addEventListener('blur', save);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { input.blur(); }
+      if (e.key === 'Escape') { td.classList.remove('editing'); renderTable(); }
+    });
+    if (input.tagName === 'SELECT') {
+      input.addEventListener('change', save);
+    }
+  });
+
+  function showSaved() {
+    const el = document.getElementById('save-indicator');
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 1500);
+  }
+
+  // ─── 新規追加 ───
+  document.getElementById('btn-add').addEventListener('click', async () => {
+    const month = document.getElementById('filter-month').value || '2月';
+    await fetch('/api/invoices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ vendor: '（新規）', category: '', payment_method: '', due_date: '', facility: '', transaction_date: '', amount: 0, carry_1: 0, carry_2: 0, carry_3: 0, month, note: '' }),
+    });
+    await fetchInvoices();
+  });
+
+  function renderSummaryCards() {
+    const total = invoices.reduce((s, i) => s + i.amount + i.carry_1 + i.carry_2 + i.carry_3, 0);
+    const pending = invoices.filter(i => i.status !== '済');
+    const pendingTotal = pending.reduce((s, i) => s + i.amount + i.carry_1 + i.carry_2 + i.carry_3, 0);
+    const clearedCount = invoices.filter(i => i.status === '済').length;
+    const delayedCount = invoices.filter(i => i.carry_1 > 0 || i.carry_2 > 0 || i.carry_3 > 0).length;
+
+    document.getElementById('summary-cards').innerHTML = `
+      <div class="summary-card"><div class="label">請求総額</div><div class="value blue">${yen(total)}</div></div>
+      <div class="summary-card"><div class="label">未消込額</div><div class="value red">${yen(pendingTotal)}</div></div>
+      <div class="summary-card"><div class="label">消込済</div><div class="value green">${clearedCount} / ${invoices.length} 件</div></div>
+      <div class="summary-card"><div class="label">遅延あり</div><div class="value red">${delayedCount} 件</div></div>
+    `;
+  }
+
+  function statusBadge(s) {
+    if (s === '済') return '<span class="badge badge-done">済</span>';
+    if (s === '一部済') return '<span class="badge badge-partial">一部済</span>';
+    return '<span class="badge badge-pending">未</span>';
+  }
+
+  function yen(n) {
+    if (n === 0 || n === null || n === undefined) return '0';
+    return '¥' + Number(n).toLocaleString();
+  }
+
+  function updateActionBar() {
+    const count = selected.size;
+    document.getElementById('btn-clear').disabled = count === 0;
+    document.getElementById('btn-undo').disabled = count === 0;
+    document.getElementById('selected-count').textContent = count > 0 ? `${count}件選択中` : '';
+  }
+
+  // ─── Events ───
+  document.getElementById('invoice-body').addEventListener('change', (e) => {
+    if (e.target.type === 'checkbox') {
+      const id = Number(e.target.dataset.id);
+      if (e.target.checked) selected.add(id); else selected.delete(id);
+      updateActionBar();
+    }
+  });
+
+  document.getElementById('check-all').addEventListener('change', (e) => {
+    const checkboxes = document.querySelectorAll('#invoice-body input[type="checkbox"]:not(:disabled)');
+    checkboxes.forEach(cb => {
+      cb.checked = e.target.checked;
+      const id = Number(cb.dataset.id);
+      if (e.target.checked) selected.add(id); else selected.delete(id);
+    });
+    updateActionBar();
+  });
+
+  // フィルタ
+  ['filter-status', 'filter-facility', 'filter-month'].forEach(id => {
+    document.getElementById(id).addEventListener('change', fetchInvoices);
+  });
+  document.getElementById('filter-search').addEventListener('input', renderTable);
+
+  // 消込ボタン → モーダル表示
+  document.getElementById('btn-clear').addEventListener('click', () => {
+    document.getElementById('clear-modal').classList.add('show');
+  });
+  document.getElementById('modal-cancel').addEventListener('click', () => {
+    document.getElementById('clear-modal').classList.remove('show');
+  });
+
+  // モーダル選択のハイライト
+  document.querySelectorAll('.modal-option').forEach(opt => {
+    opt.addEventListener('click', () => {
+      document.querySelectorAll('.modal-option').forEach(o => o.classList.remove('selected'));
+      opt.classList.add('selected');
+      opt.querySelector('input[type="radio"]').checked = true;
+    });
+  });
+
+  // 消込実行
+  document.getElementById('modal-confirm').addEventListener('click', async () => {
+    const clearType = document.querySelector('input[name="clear_type"]:checked').value;
+    await fetch('/api/invoices/clear', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [...selected], clear_type: clearType }),
+    });
+    selected.clear();
+    document.getElementById('check-all').checked = false;
+    document.getElementById('clear-modal').classList.remove('show');
+    fetchInvoices();
+  });
+
+  // 消込取消
+  document.getElementById('btn-undo').addEventListener('click', async () => {
+    for (const id of selected) {
+      await fetch('/api/invoices/undo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+    }
+    selected.clear();
+    fetchInvoices();
+  });
+
+  // ─── ページ切替 ───
+  document.querySelectorAll('.nav-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+      document.getElementById('page-' + tab.dataset.page).classList.add('active');
+      if (tab.dataset.page === 'summary') loadSummary();
+    });
+  });
+
+  // ─── 経費集計 ───
+  async function loadSummary() {
+    const res = await fetch('/api/summary');
+    const data = await res.json();
+
+    // 施設ごと・科目ごとに集計
+    const facilities = {};
+    const categories = new Set();
+    data.forEach(d => {
+      if (!facilities[d.facility || '不明']) facilities[d.facility || '不明'] = {};
+      facilities[d.facility || '不明'][d.category] = (d.total_amount + d.total_carry_1 + d.total_carry_2 + d.total_carry_3);
+      categories.add(d.category);
+    });
+
+    const cats = [...categories].sort();
+    document.getElementById('summary-head').innerHTML = `<tr><th>施設名</th>${cats.map(c => `<th>${c}</th>`).join('')}<th>総額</th></tr>`;
+
+    document.getElementById('summary-body').innerHTML = Object.entries(facilities).map(([fac, vals]) => {
+      const total = Object.values(vals).reduce((a, b) => a + b, 0);
+      return `<tr><td class="facility-name">${fac}</td>${cats.map((c, i) => `<td class="amount" style="${i % 2 === 0 ? 'background:#FDF2E9' : ''}">${yen(vals[c] || 0)}</td>`).join('')}<td class="amount" style="font-weight:700;background:#FFF2CC;">${yen(total)}</td></tr>`;
+    }).join('');
+  }
+
+  // ─── 通帳アップロード＆マッチング ───
+  const uploadArea = document.getElementById('upload-area');
+  const fileInput = document.getElementById('file-input');
+
+  uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.style.borderColor = '#0984e3'; uploadArea.style.background = '#eef5ff'; });
+  uploadArea.addEventListener('dragleave', () => { uploadArea.style.borderColor = '#ccc'; uploadArea.style.background = '#fafafa'; });
+  uploadArea.addEventListener('drop', (e) => { e.preventDefault(); uploadArea.style.borderColor = '#ccc'; uploadArea.style.background = '#fafafa'; if (e.dataTransfer.files[0]) uploadFile(e.dataTransfer.files[0]); });
+  uploadArea.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) uploadFile(fileInput.files[0]); });
+
+  async function uploadFile(file) {
+    document.getElementById('upload-status').innerHTML = '<span style="color:#0984e3;">アップロード中...</span>';
+    const form = new FormData();
+    form.append('file', file);
+    const res = await fetch('/api/bank/upload', { method: 'POST', body: form });
+    const data = await res.json();
+    document.getElementById('upload-status').innerHTML = `<span style="color:#00b894;font-weight:700;">✓ ${data.imported}件の取引を読み込みました（口座: ${data.accounts.join(', ')}）</span>`;
+    document.getElementById('match-area').style.display = 'block';
+  }
+
+  // 自動マッチング
+  document.getElementById('btn-run-match').addEventListener('click', async () => {
+    document.getElementById('match-status').textContent = 'マッチング中...';
+    const res = await fetch('/api/bank/match', { method: 'POST' });
+    const data = await res.json();
+    document.getElementById('match-status').textContent = '';
+    renderMatches(data);
+  });
+
+  let matchData = [];
+
+  function renderMatches(data) {
+    matchData = data.matches;
+    document.getElementById('match-results').style.display = 'block';
+
+    // サマリー
+    document.getElementById('match-summary').innerHTML = `
+      <div class="summary-card"><div class="label">マッチ件数</div><div class="value green">${data.matches.length}件</div></div>
+      <div class="summary-card"><div class="label">未マッチ</div><div class="value red">${data.unmatched_count}件</div></div>
+      <div class="summary-card"><div class="label">高確度</div><div class="value blue">${data.matches.filter(m => m.confidence === 'high').length}件</div></div>
+    `;
+
+    // テーブル
+    const tbody = document.getElementById('match-body');
+    tbody.innerHTML = data.matches.map((m, idx) => {
+      const conf = m.confidence === 'high'
+        ? '<span style="color:#00b894;font-weight:700;">◎ 高</span>'
+        : '<span style="color:#fdcb6e;font-weight:700;">○ 中</span>';
+      const clearLabel = { amount: '当月分', carry_1: '前月繰越', carry_2: '前々繰越', carry_3: '前々々月' }[m.clear_type] || m.clear_type;
+      return `<tr>
+        <td><input type="checkbox" class="match-cb" data-idx="${idx}" checked></td>
+        <td>${conf}</td>
+        <td>${m.bank_tx.tx_date}</td>
+        <td style="font-size:12px;">${m.bank_tx.description}</td>
+        <td class="amount" style="font-weight:700;">¥${Number(m.bank_tx.withdrawal).toLocaleString()}</td>
+        <td style="text-align:center;">→</td>
+        <td style="font-weight:700;">${m.invoice.vendor}</td>
+        <td>${m.invoice.category}</td>
+        <td>${m.invoice.facility || ''}</td>
+        <td><span class="badge" style="background:#eef5ff;color:#0984e3;">${clearLabel}</span></td>
+      </tr>`;
+    }).join('');
+  }
+
+  // 全選択
+  document.getElementById('match-check-all').addEventListener('change', (e) => {
+    document.querySelectorAll('.match-cb').forEach(cb => cb.checked = e.target.checked);
+  });
+
+  // 一括消込確定
+  document.getElementById('btn-confirm-match').addEventListener('click', async () => {
+    const confirmations = [];
+    document.querySelectorAll('.match-cb:checked').forEach(cb => {
+      const m = matchData[Number(cb.dataset.idx)];
+      confirmations.push({
+        invoice_id: m.invoice.id,
+        clear_type: m.clear_type,
+        bank_tx_id: m.bank_tx.id,
+      });
+    });
+
+    if (confirmations.length === 0) return;
+
+    await fetch('/api/bank/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirmations }),
+    });
+
+    alert(`${confirmations.length}件の消込を実行しました`);
+    document.getElementById('match-results').style.display = 'none';
+    fetchInvoices();
+  });
+
+  // ─── Init ───
+  loadFilters();
+  fetchInvoices();
+</script>
+</body>
+</html>

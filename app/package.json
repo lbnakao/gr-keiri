@@ -1,0 +1,23 @@
+{
+  "name": "gr-keiri",
+  "version": "1.0.0",
+  "description": "GR経理 消込管理システム",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "better-sqlite3": "^12.8.0",
+    "dotenv": "^17.3.1",
+    "express": "^5.2.1",
+    "multer": "^2.1.1",
+    "pg": "^8.20.0",
+    "sequelize": "^6.37.8",
+    "xlsx": "^0.18.5"
+  }
+}
